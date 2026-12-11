@@ -40,13 +40,13 @@ The specification, design notes, verification report and synthesis report are fo
 4 MAC PEs in a row. While `w_load` stays asserted for 4 consecutive beats, w0..w3 are loaded into PE0 through PE3 in order. One group of x must be given with `x_valid=1` for 4 consecutive beats, in the order x0..x3. In each PE, x goes through 1 register stage and the partial sum through 2 register stages, so x moves twice as fast as the partial sum, and feeding them in natural order aligns them at every PE. Counting the rising edge that captures x0 as beat 0, `done` rises at beat 8 and lasts 1 beat only; on that beat `y_out` is valid, and it holds until the next group's `done`. `rst_n` is an active-low asynchronous reset. One group is computed at a time.
 
 ```
-w_in[7:0] ── w_load 有效时依次写入 PE0..PE3 的权重寄存器
+w_in[7:0] ── w_load active: written in turn into the weight registers of PE0..PE3
 
-x_in[7:0] ── x_valid=0 时改为 0 ──► PE0 ──► PE1 ──► PE2 ──► PE3
+x_in[7:0] ── forced to 0 when x_valid=0 ──► PE0 ──► PE1 ──► PE2 ──► PE3
                                       │psum   │psum   │psum   │psum
                                       ▼       ▼       ▼       ▼
-                                   done 那一拍把 y_out[23:0] 写成 w0·x0 + w1·x1 + w2·x2 + w3·x3
-                                   done：采到 x0 之后的第 8 拍，脉冲宽度 1 拍
+                                   on the done beat, y_out[23:0] becomes w0·x0 + w1·x1 + w2·x2 + w3·x3
+                                   done: the 8th beat after x0 is captured, pulse width 1 beat
 ```
 
 The finer structure, the per-beat data flow and the timing tables are in [docs/design.md](docs/design.md). The beat-level specification is in [docs/spec.md](docs/spec.md). The status at the top of `docs/spec.md` has been corrected to "implemented": it previously said "draft, pending confirmation (do not write RTL before confirmation)", which did not match the reality that the RTL is already in the repository.
