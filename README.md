@@ -1,5 +1,7 @@
 [English](#english) | [中文](#中文)
 
+![Verilog](https://img.shields.io/badge/Verilog-111111?style=flat-square) ![License: MIT](https://img.shields.io/badge/License:_MIT-555555?style=flat-square)
+
 ---
 
 ## English
@@ -10,6 +12,17 @@ My first digital IC front-end exercise: a 1×4 systolic array row written in Ver
 
 The repository contains the specification, the RTL, simulation records for 4 directed test cases, and a logic synthesis record not tied to any process library. These records show that this version of the 1×4 design has run under the existing testbench and generic synthesis; they do not include area, timing, power or silicon measurements, and they do not mean I have mastered this flow.
 
+**Contents**
+
+- [Start Here](#start-here)
+- [Design Overview](#design-overview)
+- [Top-Level Interface](#top-level-interface)
+- [Directory](#directory)
+- [Results in the Records](#results-in-the-records)
+- [Limitations](#limitations)
+- [Collaboration](#collaboration)
+- [License](#license)
+
 ## Start Here
 
 For step-by-step installation, the first simulation, reading the output, synthesis and troubleshooting, follow this one document only: the [getting-started guide](docs/getting-started.md).
@@ -19,6 +32,10 @@ Once the tools are on your shell's PATH, the two commands the guide runs are `ba
 The specification, design notes, verification report and synthesis report are for cross-checking after the first successful run.
 
 ## Design Overview
+
+![Dataflow of the 1×4 systolic row](docs/dataflow.svg)
+
+*Dataflow of the 1×4 row: weights stay in place, x streams through, partial sums accumulate downward.*
 
 4 MAC PEs in a row. While `w_load` stays asserted for 4 consecutive beats, w0..w3 are loaded into PE0 through PE3 in order. One group of x must be given with `x_valid=1` for 4 consecutive beats, in the order x0..x3. In each PE, x goes through 1 register stage and the partial sum through 2 register stages, so x moves twice as fast as the partial sum, and feeding them in natural order aligns them at every PE. Counting the rising edge that captures x0 as beat 0, `done` rises at beat 8 and lasts 1 beat only; on that beat `y_out` is valid, and it holds until the next group's `done`. `rst_n` is an active-low asynchronous reset. One group is computed at a time.
 
@@ -103,6 +120,17 @@ MIT License. The copyright notice is Copyright (c) 2026 lingquan11; the full tex
 
 仓库里有规格、RTL、4 个定向用例的仿真记录，以及不绑工艺库的逻辑综合记录。这些记录说明这一版 1×4 设计在现有 testbench 和通用综合下跑过；它们不包含面积、时序、功耗或芯片实测，也不表示我已经掌握这条流程。
 
+**目录**
+
+- [从这里开始](#从这里开始)
+- [设计概要](#设计概要)
+- [顶层接口](#顶层接口)
+- [目录](#目录)
+- [记录里的结果](#记录里的结果)
+- [局限](#局限)
+- [协作](#协作)
+- [许可](#许可)
+
 ## 从这里开始
 
 逐步安装、第一次仿真、查看输出、综合和排错，只走这一份：[上手指南](docs/getting-started.md)。
@@ -112,6 +140,10 @@ MIT License. The copyright notice is Copyright (c) 2026 lingquan11; the full tex
 规格、设计说明、验证报告和综合报告供第一次跑通之后对照。
 
 ## 设计概要
+
+![1×4 脉动阵列行的数据流](docs/dataflow.svg)
+
+*1×4 一行的数据流：权重驻留、x 流过、部分和向下累加。*
 
 4 个 MAC PE 排成一行。`w_load` 连续有效 4 拍时，按 PE0 到 PE3 装入 w0..w3。一组 x 必须连续 4 拍给 `x_valid=1`，顺序是 x0..x3。每个 PE 的 x 走 1 级寄存器，部分和走 2 级寄存器，所以 x 比部分和快一倍，按自然顺序送入就能在每个 PE 对齐。以采到 x0 的上升沿为第 0 拍，`done` 在第 8 拍拉高，只持续 1 拍，这一拍的 `y_out` 有效，并保持到下一组 `done`。`rst_n` 是低有效异步复位。一次只算一组。
 
