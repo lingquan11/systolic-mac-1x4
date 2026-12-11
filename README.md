@@ -1,3 +1,102 @@
+[English](#english) | [中文](#中文)
+
+---
+
+## English
+
+# systolic-mac-1x4
+
+My first digital IC front-end exercise: a 1×4 systolic array row written in Verilog, computing the 4-dimensional unsigned inner product `y = w0·x0 + w1·x1 + w2·x2 + w3·x3`. The weights are preloaded and then stay in their processing elements (PEs), and x flows in from the left, one beat at a time.
+
+The repository contains the specification, the RTL, simulation records for 4 directed test cases, and a logic synthesis record not tied to any process library. These records show that this version of the 1×4 design has run under the existing testbench and generic synthesis; they do not include area, timing, power or silicon measurements, and they do not mean I have mastered this flow.
+
+## Start Here
+
+For step-by-step installation, the first simulation, reading the output, synthesis and troubleshooting, follow this one document only: the [getting-started guide](docs/getting-started.md).
+
+Once the tools are on your shell's PATH, the two commands the guide runs are `bash sim/run.sh` and `bash synth/run_synth.sh`. The installation checks, expected outputs and error messages are all in the guide.
+
+The specification, design notes, verification report and synthesis report are for cross-checking after the first successful run.
+
+## Design Overview
+
+4 MAC PEs in a row. While `w_load` stays asserted for 4 consecutive beats, w0..w3 are loaded into PE0 through PE3 in order. One group of x must be given with `x_valid=1` for 4 consecutive beats, in the order x0..x3. In each PE, x goes through 1 register stage and the partial sum through 2 register stages, so x moves twice as fast as the partial sum, and feeding them in natural order aligns them at every PE. Counting the rising edge that captures x0 as beat 0, `done` rises at beat 8 and lasts 1 beat only; on that beat `y_out` is valid, and it holds until the next group's `done`. `rst_n` is an active-low asynchronous reset. One group is computed at a time.
+
+```
+w_in[7:0] ── w_load 有效时依次写入 PE0..PE3 的权重寄存器
+
+x_in[7:0] ── x_valid=0 时改为 0 ──► PE0 ──► PE1 ──► PE2 ──► PE3
+                                      │psum   │psum   │psum   │psum
+                                      ▼       ▼       ▼       ▼
+                                   done 那一拍把 y_out[23:0] 写成 w0·x0 + w1·x1 + w2·x2 + w3·x3
+                                   done：采到 x0 之后的第 8 拍，脉冲宽度 1 拍
+```
+
+The finer structure, the per-beat data flow and the timing tables are in [docs/design.md](docs/design.md). The beat-level specification is in [docs/spec.md](docs/spec.md). The status at the top of `docs/spec.md` has been corrected to "implemented": it previously said "draft, pending confirmation (do not write RTL before confirmation)", which did not match the reality that the RTL is already in the repository.
+
+## Top-Level Interface
+
+Module `systolic_row`, source [rtl/systolic_row.v](rtl/systolic_row.v). Default parameters `DATA_W=8`, `ACC_W=24`. The number of PEs is the module-internal `localparam N = 4`, not a port parameter. The ports of a single PE are in [rtl/mac_pe.v](rtl/mac_pe.v).
+
+| Signal | Direction | Width | Description |
+|---|---|---|---|
+| `clk` | in | 1 | Sampled on the rising edge |
+| `rst_n` | in | 1 | Asynchronous reset, active low |
+| `w_load` | in | 1 | A clock edge with this at 1 loads one beat of weight |
+| `w_in` | in | 8 | Weight, in the order w0, w1, w2, w3 |
+| `x_in` | in | 8 | Input data, in the order x0, x1, x2, x3 |
+| `x_valid` | in | 1 | When 1, `x_in` is valid; when 0, the x fed into PE0 is forced to 0 |
+| `y_out` | out | 24 | Updated on the beat where `done` is 1, then held |
+| `done` | out | 1 | Result-valid pulse, 1 beat wide |
+
+The 8 ports' widths add up to 45, matching the `45 port bits` in the repository's synthesis statistics (see [synth/out/stat.txt](synth/out/stat.txt)). Full scale is 4×255×255 = 260100, less than 2^24. This number is case1's expected value and is also written in the specification.
+
+## Directory
+
+| Path | Contents |
+|---|---|
+| [rtl/](rtl/) | `mac_pe.v`, `systolic_row.v` |
+| [tb/](tb/) | Self-checking testbench `tb_systolic_row.v` |
+| [golden/](golden/) | `gen_golden.py` and the `golden_cases.vh` it generates |
+| [sim/](sim/) | `run.sh`, plus the checked-in waveform `tb_systolic_row.vcd` |
+| [synth/](synth/) | `run_synth.sh`, `synth.ys`, `synth_report.txt`; `out/` holds the tools' raw output |
+| [docs/](docs/) | Getting-started guide, specification, design notes, verification report, synthesis report |
+
+## Results in the Records
+
+Simulation: all 4 directed test cases PASS, the terminal ends with `ALL PASS`, and `$finish` is at 690 ns. The cases' expected values are 70, 260100, 51, 4. The raw output and the untested items are in [docs/verification_report.md](docs/verification_report.md). The waveform file is [sim/tb_systolic_row.vcd](sim/tb_systolic_row.vcd); case0's per-beat table is in Section 3 of the design notes — it was extracted from the waveform at the time, and this documentation pass did not re-copy the table.
+
+Synthesis: the repository report records 1859 cells, 227 flip-flops, 0 latches, 0 combinational loops, and 0 yosys warnings. The RTL registers total 292 bits; of the 65 missing bits, 57 are partial-sum high bits judged constant 0, and 8 are PE3's `x_out`, which has no load. The reconciliation table is in [docs/synthesis_report.md](docs/synthesis_report.md), and the tool's original text is in [synth/synth_report.txt](synth/synth_report.txt). This is generic synthesis with no process library, so no area, timing or power can be read from the cell count.
+
+These numbers follow the reports in the repository. Rerunning with a different Yosys version changes the cell count; whether the same version reproduces them is covered in Section 5 of the getting-started guide.
+
+## Limitations
+
+- No process library, so there are no area, timing or power numbers.
+- No gate-level simulation of the post-synthesis netlist.
+- The verification plan also lists all-zero, one-hot weights, random vectors, and reset in the middle of a computation; this testbench does not cover them. The list is in Section 5 of the verification report.
+- No silicon measurements.
+- Next I want to expand this row into a 4×4 doing matrix-times-matrix. The repository does not yet contain that RTL, and this pass did not add it.
+
+## Collaboration
+
+The code, scripts and original reports were produced collaboratively; the documentation entry points were added afterwards. Attribution:
+
+- The specification and several key decisions are mine: two register stages on the partial sum for timing alignment, unsigned data, one group at a time, asynchronous active-low reset.
+- The code and scripts in `rtl/`, `tb/`, `golden/`, `sim/`, `synth/`, and the first drafts of `docs/spec.md`, `docs/design.md`, `docs/verification_report.md`, `docs/synthesis_report.md`, were written by Claude Code. I reviewed them item by item. The verification report states that I once ran `bash sim/run.sh` on my own, and the result matched the output in the report.
+- Section 4 of the verification report records three deliberately broken designs, used to check whether the testbench reports FAIL. The same section also records a limitation: after `$fatal` was added, the exit-code-1 path was not rerun on those three broken designs.
+- This page and [docs/getting-started.md](docs/getting-started.md) were organized by Grok at my request from the existing specification, RTL, scripts and reports, to fill in "where to start and how to get the first run through". Grok did not change the RTL, testbench, scripts or result files. The organization reran the existing commands on Linux; the scope and the unchecked parts are written at the end of the guide.
+
+Neither the code, the scripts, nor the documents above may be described as my independent implementation. A simulation or synthesis exit code of 0 only means that command passed its checks in that environment at that time.
+
+## License
+
+MIT License. The copyright notice is Copyright (c) 2026 lingquan11; the full text is in [LICENSE](LICENSE).
+
+---
+
+## 中文
+
 # systolic-mac-1x4
 
 我的第一个数字 IC 前端练习：用 Verilog 写一个 1×4 脉动阵列行，计算 4 维无符号内积 `y = w0·x0 + w1·x1 + w2·x2 + w3·x3`。权重预载后停在各个处理单元（PE）里，x 从左端逐拍流入。
